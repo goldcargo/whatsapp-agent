@@ -7,3 +7,5 @@ tools/
 !.env.example
 *.log
 coverage/
+
+.vercel
