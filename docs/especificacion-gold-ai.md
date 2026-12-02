@@ -182,6 +182,24 @@ Seguimos a su disposición para sus envíos internacionales. ¿Tiene una nueva c
 Variable: `{{1}}` = nombre
 Botones: **Sí, tengo una carga** · **No por ahora**
 
+## 3.3 Aviso a asesores (resumen de cada chat)
+
+Cada bloque `#TRASPASO_ASESOR` se envía por WhatsApp a los números de `ADVISOR_WHATSAPP_NUMBERS`.
+WhatsApp solo permite mensajes libres si el asesor escribió al número de la empresa en las últimas 24 horas.
+Fuera de esa ventana se envía esta plantilla y el resumen completo queda en espera: llega en cuanto el asesor responda.
+
+**Plantilla `goldcargo_aviso_asesor`** (categoría sugerida: **Utilidad**)
+
+```
+GOLD AI tiene un caso nuevo para usted: {{1}}
+
+Responda a este mensaje para recibir el resumen completo.
+```
+Variable: `{{1}}` = prioridad, tipo y cliente (ej. "🚨 URGENTE · RECLAMO · Ana Ruiz · +573001234567")
+Botón de respuesta rápida: **Ver resumen**
+
+Configure su nombre en `ADVISOR_TEMPLATE_NAME`. Mientras no esté aprobada, cada asesor debe escribir al número de la empresa al menos una vez al día (por ejemplo, "buenos días") para mantener abierta la ventana.
+
 ---
 
 # PARTE 4 — Casos de prueba antes de salir a producción

@@ -36,6 +36,7 @@ function setup(replies: Array<string | Error>, history: HistoryMessage[] = []) {
       sent.push(text);
     }),
     getHistory: vi.fn(async () => history),
+    findConversationId: vi.fn(async () => null),
     startTemplateConversation: vi.fn(async () => "conv_new"),
   };
   const queue = [...replies];
@@ -165,6 +166,18 @@ describe("handleEvent", () => {
     expect(await handleEvent(incoming("Hola"), t.deps)).toBe("error");
     expect(t.sent).toEqual([TECHNICAL_ERROR_MESSAGE]);
     expect(t.notices[0]!.info.type).toBe("ERROR_TECNICO");
+  });
+
+  it("un mensaje de un asesor no se trata como cliente y recibe los resúmenes en espera", async () => {
+    const t = setup(["no debería usarse"]);
+    t.deps.advisorNumbers = ["573001234567"];
+    await t.store.queueAdvisorSummary("573001234567", "Resumen 1");
+    await t.store.queueAdvisorSummary("573001234567", "Resumen 2");
+    expect(await handleEvent(incoming("Ver resumen"), t.deps)).toBe("advisor");
+    expect(t.prompts).toHaveLength(0);
+    expect(t.sent).toEqual(["Resumen 1", "Resumen 2"]);
+    expect(await t.store.getAdvisorConversation("573001234567")).toBe("conv_1");
+    expect(await t.store.takeAdvisorSummaries("573001234567")).toEqual([]);
   });
 
   it("ignora mensajes en standby", async () => {

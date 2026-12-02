@@ -39,6 +39,13 @@ export interface Store {
   isOptedOut(phone: string): Promise<boolean>;
   optOut(phone: string): Promise<void>;
   logHandoff(entry: HandoffLogEntry): Promise<void>;
+  /** conversationId de Zernio con el número del asesor (dígitos). */
+  getAdvisorConversation(digits: string): Promise<string | null>;
+  setAdvisorConversation(digits: string, conversationId: string): Promise<void>;
+  /** Resúmenes en espera para un asesor fuera de la ventana de 24 horas. */
+  queueAdvisorSummary(digits: string, text: string): Promise<void>;
+  /** Devuelve y borra los resúmenes en espera, del más antiguo al más reciente. */
+  takeAdvisorSummaries(digits: string): Promise<string[]>;
 }
 
 const DAY = 86_400;
@@ -46,6 +53,8 @@ const TTL = {
   event: 3 * DAY, // Zernio reintenta hasta ~51 horas
   handoff: 30 * DAY,
   remarketing: 30 * DAY,
+  advisorConversation: 90 * DAY,
+  advisorPending: 7 * DAY,
 };
 
 /** Normaliza teléfonos a solo dígitos para usarlos como clave. */
@@ -102,6 +111,22 @@ class RedisRestStore implements Store {
   async logHandoff(entry: HandoffLogEntry) {
     await this.cmd(["LPUSH", "handoffs", JSON.stringify(entry)]);
   }
+  async getAdvisorConversation(digits: string) {
+    return (await this.cmd<string | null>(["GET", `advisor:${digits}:conv`])) ?? null;
+  }
+  async setAdvisorConversation(digits: string, conversationId: string) {
+    await this.cmd(["SET", `advisor:${digits}:conv`, conversationId, "EX", TTL.advisorConversation]);
+  }
+  async queueAdvisorSummary(digits: string, text: string) {
+    await this.cmd(["RPUSH", `advisor:${digits}:pending`, text]);
+    await this.cmd(["EXPIRE", `advisor:${digits}:pending`, TTL.advisorPending]);
+  }
+  async takeAdvisorSummaries(digits: string) {
+    const key = `advisor:${digits}:pending`;
+    const items = (await this.cmd<string[] | null>(["LRANGE", key, 0, -1])) ?? [];
+    if (items.length) await this.cmd(["DEL", key]);
+    return items;
+  }
 }
 
 export class MemoryStore implements Store {
@@ -155,6 +180,23 @@ export class MemoryStore implements Store {
   }
   async logHandoff(entry: HandoffLogEntry) {
     this.handoffs.unshift(entry);
+  }
+  private pending = new Map<string, string[]>();
+  async getAdvisorConversation(digits: string) {
+    return this.get(`advisor:${digits}:conv`);
+  }
+  async setAdvisorConversation(digits: string, conversationId: string) {
+    this.set(`advisor:${digits}:conv`, conversationId, TTL.advisorConversation);
+  }
+  async queueAdvisorSummary(digits: string, text: string) {
+    const list = this.pending.get(digits) ?? [];
+    list.push(text);
+    this.pending.set(digits, list);
+  }
+  async takeAdvisorSummaries(digits: string) {
+    const list = this.pending.get(digits) ?? [];
+    this.pending.delete(digits);
+    return list;
   }
 }
 

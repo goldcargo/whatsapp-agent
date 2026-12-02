@@ -113,6 +113,8 @@ export interface ZernioClient {
   sendText(conversationId: string, accountId: string, text: string, idempotencyKey?: string): Promise<void>;
   /** Últimos `limit` mensajes en orden cronológico. */
   getHistory(conversationId: string, accountId: string, limit: number): Promise<HistoryMessage[]>;
+  /** Busca la conversación existente con un número (solo dígitos). null si no hay. */
+  findConversationId(accountId: string, participantDigits: string): Promise<string | null>;
   /** Abre una conversación con plantilla aprobada. Devuelve el conversationId. */
   startTemplateConversation(input: {
     accountId: string;
@@ -165,6 +167,27 @@ export function createZernioClient(
       );
       const messages = data.messages ?? data.data?.messages ?? [];
       return messages.slice().reverse();
+    },
+
+    async findConversationId(accountId, participantDigits) {
+      type Conv = { id?: string; participantId?: string };
+      type Page = {
+        data?: Conv[] | { conversations?: Conv[] };
+        conversations?: Conv[];
+        pagination?: { nextCursor?: string | null; hasMore?: boolean };
+      };
+      let cursor: string | undefined;
+      for (let page = 0; page < 10; page++) {
+        const qs = new URLSearchParams({ accountId, platform: "whatsapp", limit: "100" });
+        if (cursor) qs.set("cursor", cursor);
+        const res = await call<Page>("GET", `/inbox/conversations?${qs}`);
+        const items = Array.isArray(res.data) ? res.data : res.data?.conversations ?? res.conversations ?? [];
+        const match = items.find((c) => (c.participantId ?? "").replace(/\D/g, "") === participantDigits);
+        if (match?.id) return match.id;
+        cursor = res.pagination?.nextCursor ?? undefined;
+        if (!cursor) break;
+      }
+      return null;
     },
 
     async startTemplateConversation(input) {

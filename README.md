@@ -18,7 +18,7 @@ Asistente virtual de GOLDCARGO en WhatsApp Business.
 | `src/context.ts`, `src/time/` | Genera el `CONTEXTO_SISTEMA`: hora de Bogotá, franja de saludo, horario hábil y próxima apertura. Los festivos de Colombia (Ley Emiliani y Semana Santa) se calculan solos para cualquier año. |
 | `src/handoff.ts` | Busca `#TRASPASO_ASESOR` en cualquier posición y lee `PRIORIDAD`, `TIPO` y `ALERTAS`. |
 | `src/filters.ts` | Filtro de precios (regenera una vez y si no, envía un mensaje estándar), filtro de etiquetas internas y división de mensajes de más de 4.096 caracteres. |
-| `src/notify.ts` | Envía cada bloque de traspaso al equipo comercial por webhook (`ADVISOR_WEBHOOK_URL`). |
+| `src/notify.ts` | Envía cada bloque de traspaso (el resumen del chat) al equipo comercial: por WhatsApp a `ADVISOR_WHATSAPP_NUMBERS` y/o por webhook a `ADVISOR_WEBHOOK_URL`. |
 | `src/store.ts` | Estado en Upstash Redis / Vercel KV: traspaso realizado, pausa, remarketing, bajas, log de traspasos, eventos procesados. |
 | `api/remarketing.ts` | Inicia conversaciones con plantillas aprobadas por Meta, rechaza contactos dados de baja y guarda `origen_conversacion` y `datos_base`. |
 
@@ -31,7 +31,8 @@ Asistente virtual de GOLDCARGO en WhatsApp Business.
 
 ### Decisiones que conviene revisar
 
-- **Notas internas:** la documentación de Zernio no tiene endpoint de notas internas ni de asignación, así que el traspaso llega por webhook (Slack, Google Chat, o Make/Zapier/n8n hacia Teams, correo, CRM...). El JSON incluye un campo `text` listo para Slack/Google Chat.
+- **Resumen por WhatsApp a asesores:** los números de `ADVISOR_WHATSAPP_NUMBERS` (separados por coma) reciben cada resumen en su chat con el número de la empresa. Si pasaron más de 24 horas desde el último mensaje del asesor, WhatsApp no permite mensajes libres: se envía la plantilla `ADVISOR_TEMPLATE_NAME` (Parte 3.3 de la especificación) y el resumen queda en espera hasta que el asesor responda. Los mensajes de esos números nunca se tratan como clientes.
+- **Notas internas:** la documentación de Zernio no tiene endpoint de notas internas ni de asignación, así que el traspaso también puede llegar por webhook (Slack, Google Chat, o Make/Zapier/n8n hacia Teams, correo, CRM...). El JSON incluye un campo `text` listo para Slack/Google Chat.
 - **Pausa del bot (pendiente 3):** cuando un asesor escribe desde el inbox de Zernio (`message.sent` con `sentVia: "human"`), GOLD AI deja de responder en esa conversación durante `BOT_PAUSE_HOURS` (24 h por defecto). Los mensajes con `sentVia` nulo no pausan, como indica Zernio.
 - **Errores técnicos:** si DeepSeek o Zernio fallan, el cliente recibe un aviso corto y el equipo recibe una alerta `TIPO: ERROR_TECNICO` urgente.
 - **Audios:** todavía no se transcriben; el modelo recibe `[ADJUNTO: audio (nota de voz)]` y pide escribir el mensaje (sección 7.5).

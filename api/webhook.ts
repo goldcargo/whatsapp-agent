@@ -13,7 +13,7 @@
 import { waitUntil } from "@vercel/functions";
 import { handleEvent } from "../src/bot.js";
 import { createDeepSeekChat } from "../src/deepseek.js";
-import { createWebhookNotifier } from "../src/notify.js";
+import { createNotifierFromEnv, parseAdvisorNumbers } from "../src/notify.js";
 import { loadMasterPrompt } from "../src/prompt.js";
 import { getStore } from "../src/store.js";
 import { createZernioClient, verifySignature, type ZernioWebhookEvent } from "../src/zernio.js";
@@ -42,14 +42,16 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ ok: true, duplicate: true });
   }
 
+  const zernio = createZernioClient();
   waitUntil(
     handleEvent(event, {
       store,
-      zernio: createZernioClient(),
+      zernio,
       chat: createDeepSeekChat(),
-      notify: createWebhookNotifier(),
+      notify: createNotifierFromEnv({ zernio, store }),
       masterPrompt: loadMasterPrompt(),
       pauseHours: Number(process.env.BOT_PAUSE_HOURS || 24),
+      advisorNumbers: parseAdvisorNumbers(),
     }).catch((err) => console.error("[webhook] Error no controlado", err)),
   );
 

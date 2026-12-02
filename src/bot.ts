@@ -11,7 +11,7 @@ import {
   splitForWhatsApp,
 } from "./filters.js";
 import { parseHandoff, splitReply, type HandoffInfo } from "./handoff.js";
-import type { NotifyFn } from "./notify.js";
+import { deliverPendingSummaries, type NotifyFn } from "./notify.js";
 import type { Store } from "./store.js";
 import {
   messageContent,
@@ -37,11 +37,14 @@ export interface BotDeps {
   masterPrompt: string;
   now?: () => Date;
   pauseHours?: number;
+  /** Números de los asesores (solo dígitos). Sus mensajes nunca se tratan como de clientes. */
+  advisorNumbers?: string[];
   log?: (msg: string, extra?: unknown) => void;
 }
 
 export type BotOutcome =
   | "ignored"
+  | "advisor"
   | "paused"
   | "pause_set"
   | "standby"
@@ -69,13 +72,26 @@ export async function handleEvent(event: ZernioWebhookEvent, deps: BotDeps): Pro
 
   const conversationId = msg.conversationId;
   const accountId = event.account?.accountId ?? "";
+  const phone = senderPhone(msg.sender);
+
+  // Mensaje de un asesor: abre la ventana de 24 horas y recibe los resúmenes en espera.
+  const phoneDigits = phone.replace(/\D/g, "");
+  if (phoneDigits && deps.advisorNumbers?.includes(phoneDigits)) {
+    try {
+      const sent = await deliverPendingSummaries(phoneDigits, conversationId, accountId, deps);
+      log("[bot] Mensaje de asesor", { sent });
+    } catch (err) {
+      log("[bot] No se pudieron entregar resúmenes al asesor", String(err));
+    }
+    return "advisor";
+  }
+
   if (await deps.store.isPaused(conversationId)) return "paused";
 
   const content = messageContent(msg.text, msg.attachments);
   if (!content) return "empty";
 
   const now = deps.now?.() ?? new Date();
-  const phone = senderPhone(msg.sender);
 
   try {
     const [history, remarketing, handoffDone] = await Promise.all([
