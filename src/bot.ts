@@ -12,6 +12,7 @@ import {
 } from "./filters.js";
 import { parseHandoff, splitReply, type HandoffInfo } from "./handoff.js";
 import { deliverPendingSummaries, type NotifyFn } from "./notify.js";
+import { normalizePhone } from "./phones.js";
 import type { Store } from "./store.js";
 import {
   messageContent,
@@ -39,12 +40,15 @@ export interface BotDeps {
   pauseHours?: number;
   /** Números de los asesores (solo dígitos). Sus mensajes nunca se tratan como de clientes. */
   advisorNumbers?: string[];
+  /** Números (solo dígitos, con indicativo) a los que GOLD AI nunca responde. */
+  excludedNumbers?: string[];
   log?: (msg: string, extra?: unknown) => void;
 }
 
 export type BotOutcome =
   | "ignored"
   | "advisor"
+  | "excluded"
   | "paused"
   | "pause_set"
   | "standby"
@@ -75,7 +79,7 @@ export async function handleEvent(event: ZernioWebhookEvent, deps: BotDeps): Pro
   const phone = senderPhone(msg.sender);
 
   // Mensaje de un asesor: abre la ventana de 24 horas y recibe los resúmenes en espera.
-  const phoneDigits = phone.replace(/\D/g, "");
+  const phoneDigits = normalizePhone(phone);
   if (phoneDigits && deps.advisorNumbers?.includes(phoneDigits)) {
     try {
       const sent = await deliverPendingSummaries(phoneDigits, conversationId, accountId, deps);
@@ -84,6 +88,12 @@ export async function handleEvent(event: ZernioWebhookEvent, deps: BotDeps): Pro
       log("[bot] No se pudieron entregar resúmenes al asesor", String(err));
     }
     return "advisor";
+  }
+
+  // Números excluidos: GOLD AI no responde, no llama a DeepSeek y no hace traspasos.
+  if (phoneDigits && deps.excludedNumbers?.includes(phoneDigits)) {
+    log("[bot] Número excluido; sin respuesta", { conversationId });
+    return "excluded";
   }
 
   if (await deps.store.isPaused(conversationId)) return "paused";

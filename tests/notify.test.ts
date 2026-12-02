@@ -55,6 +55,14 @@ describe("parseAdvisorNumbers", () => {
     ]);
     expect(parseAdvisorNumbers("")).toEqual([]);
   });
+
+  it("completa con +57 los celulares colombianos de 10 dígitos", () => {
+    expect(parseAdvisorNumbers("3000000001 - Ana, 300 000 0002, +1 305 555 0100")).toEqual([
+      "573000000001",
+      "573000000002",
+      "13055550100",
+    ]);
+  });
 });
 
 describe("mensaje para el asesor", () => {

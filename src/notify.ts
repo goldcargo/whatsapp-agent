@@ -12,6 +12,7 @@
 
 import { splitForWhatsApp } from "./filters.js";
 import type { HandoffInfo } from "./handoff.js";
+import { parsePhoneList } from "./phones.js";
 import type { Store } from "./store.js";
 import type { ZernioClient } from "./zernio.js";
 
@@ -27,13 +28,9 @@ export interface HandoffNotice {
 
 export type NotifyFn = (notice: HandoffNotice) => Promise<void>;
 
-/** "+57 300 123 4567, 573101234567" → ["573001234567", "573101234567"] */
+/** "+57 300 123 4567, 3101234567" → ["573001234567", "573101234567"] */
 export function parseAdvisorNumbers(raw = process.env.ADVISOR_WHATSAPP_NUMBERS ?? ""): string[] {
-  const numbers = raw
-    .split(/[,;\n]/)
-    .map((n) => n.replace(/\D/g, ""))
-    .filter((n) => n.length >= 7);
-  return [...new Set(numbers)];
+  return parsePhoneList(raw);
 }
 
 function customerLabel(notice: HandoffNotice): string {

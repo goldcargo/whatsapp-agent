@@ -4,6 +4,7 @@ import { TECHNICAL_ERROR_MESSAGE, handleEvent, historyToChat, type BotDeps } fro
 import type { ChatMessage } from "../src/deepseek.js";
 import type { HandoffNotice } from "../src/notify.js";
 import { loadMasterPrompt } from "../src/prompt.js";
+import { parsePhoneList } from "../src/phones.js";
 import { MemoryStore } from "../src/store.js";
 import type { HistoryMessage, ZernioClient, ZernioWebhookEvent } from "../src/zernio.js";
 
@@ -178,6 +179,15 @@ describe("handleEvent", () => {
     expect(t.sent).toEqual(["Resumen 1", "Resumen 2"]);
     expect(await t.store.getAdvisorConversation("573001234567")).toBe("conv_1");
     expect(await t.store.takeAdvisorSummaries("573001234567")).toEqual([]);
+  });
+
+  it("no responde a números excluidos (escritos sin +57)", async () => {
+    const t = setup(["no debería usarse"]);
+    t.deps.excludedNumbers = parsePhoneList("3000000009, 3001234567");
+    expect(await handleEvent(incoming("Hola"), t.deps)).toBe("excluded");
+    expect(t.prompts).toHaveLength(0);
+    expect(t.sent).toEqual([]);
+    expect(t.notices).toEqual([]);
   });
 
   it("ignora mensajes en standby", async () => {
